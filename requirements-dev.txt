@@ -1,0 +1,9 @@
+# Development: tests and notebooks
+-r requirements.txt
+pytest==9.2.0
+jupyter
+nbformat
+nbconvert
+ipykernel
+playwright
+pymupdf

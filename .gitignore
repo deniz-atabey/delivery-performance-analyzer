@@ -1,0 +1,21 @@
+# Raw Olist data (download from Kaggle; never committed)
+data/raw/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Internal working notes for the AI assistant (not part of the public repo)
+CLAUDE.md
+.claude/
