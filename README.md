@@ -2,7 +2,7 @@
 
 **Upload an order export, and get an on-time delivery dashboard, plain-English findings and a PDF report in under a minute.**
 
-**Live app:** _link added after deployment_ · **Sample report:** [docs/sample_report_olist.pdf](docs/sample_report_olist.pdf)
+**Live app:** [delivery-performance-analyzer.streamlit.app](https://delivery-performance-analyzer.streamlit.app/) · **Sample report:** [docs/sample_report_olist.pdf](docs/sample_report_olist.pdf)
 
 ![Findings and KPIs](docs/dashboard_findings.png)
 
