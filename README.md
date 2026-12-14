@@ -2,7 +2,7 @@
 
 **English** · [Türkçe](README.tr.md)
 
-**Upload an order export, and get an on-time delivery dashboard, plain-English findings and a PDF report in under a minute.**
+**Upload an order export (CSV or Excel), and get an on-time delivery dashboard, plain-English findings and a PDF report in under a minute.**
 
 **Live app:** [delivery-performance-analyzer.streamlit.app](https://delivery-performance-analyzer.streamlit.app/) · **Sample report:** [docs/sample_report_olist.pdf](docs/sample_report_olist.pdf)
 
@@ -12,7 +12,7 @@ Most stores know their on-time rate. Few know **what a late order costs them**, 
 
 ## What it does
 
-1. **Reads messy real-world exports.** It detects comma, semicolon or tab separators and UTF-8 or Windows-Turkish encodings. It reads dates as `2024-03-15`, `15.03.2024 14:30`, `03/15/2024`, `12 Temmuz 2024` or Excel serial numbers, and accepts comma decimals such as `4,5`.
+1. **Reads messy real-world exports.** It takes CSV or Excel (.xlsx) files and picks the sheet that holds the orders. For CSV it detects comma, semicolon or tab separators and UTF-8 or Windows-Turkish encodings. It reads dates as `2024-03-15`, `15.03.2024 14:30`, `03/15/2024`, `12 Temmuz 2024` or Excel serial numbers, and accepts comma decimals such as `4,5`.
 2. **Matches your columns automatically.** It recognises English and Turkish headers (`Order Date`, `Sipariş Tarihi`, `Tahmini Teslim Tarihi`, `Kargo Firması`, …) and Olist's raw names, and you can correct any match.
 3. **Cleans and explains.** Undelivered orders, duplicates and impossible dates are left out and counted, each with its reason.
 4. **Writes the story.** It generates findings with numbers and a suggested action, using only the findings your data actually supports.
@@ -38,10 +38,10 @@ One row per order. Only the first four columns are required; each optional colum
 | `category` | no | Product category | Category breakdown |
 | `seller_id` | no | Seller, warehouse or carrier | Seller/carrier breakdown |
 
-Your columns don't need these names: the app suggests a match for each field. Start from the [empty template](data/sample/template.csv) if you build the file by hand. The file is processed in memory for your session only and is not stored.
+Your columns don't need these names: the app suggests a match for each field. Excel workbooks work as they are: real Excel date cells are read directly, and you can switch sheets in the sidebar. Start from the [empty template](data/sample/template.csv) if you build the file by hand. The file is processed in memory for your session only and is not stored.
 
-![Column matching with a Turkish-format export](docs/upload_column_matching.png)
-<sub>Column matching on a Turkish-format export (synthetic test file).</sub>
+![Column matching with a Turkish Excel export](docs/upload_column_matching.png)
+<sub>Column matching on a Turkish Excel export with two sheets (synthetic test file).</sub>
 
 ## Case study: what the Olist data shows
 
@@ -80,14 +80,14 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-For the tests and notebooks, run `pip install -r requirements-dev.txt` and then `pytest` (77 tests). To rebuild the demo file, download the Olist CSVs into `data/raw/` and run `notebooks/01_prepare_olist.ipynb`.
+For the tests and notebooks, run `pip install -r requirements-dev.txt` and then `pytest` (83 tests). To rebuild the demo file, download the Olist CSVs into `data/raw/` and run `notebooks/01_prepare_olist.ipynb`.
 
 ## Project structure
 
 ```
 app.py                 Streamlit app
 core/schema.py         standard columns + English/Turkish header aliases
-core/loader.py         reading, column matching, date parsing, cleaning
+core/loader.py         CSV/Excel reading, column matching, date parsing, cleaning
 core/metrics.py        all calculations (pure functions)
 core/insights.py       plain-English findings (shared by app and PDF)
 core/charts.py         Plotly charts
@@ -98,7 +98,7 @@ tests/                 pytest suite (metrics, loader, report, app smoke test)
 
 ## Built with
 
-Python 3.11 · pandas · Streamlit · Plotly · matplotlib · fpdf2 · pytest
+Python 3.11 · pandas · Streamlit · Plotly · matplotlib · fpdf2 · openpyxl · pytest
 
 ## Data and license
 

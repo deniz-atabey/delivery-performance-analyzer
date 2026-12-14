@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 DEMO_PATH = ROOT / "data" / "sample" / "olist_demo.csv"
 TEMPLATE_PATH = ROOT / "data" / "sample" / "template.csv"
 NONE = "(not in my file)"
-DEMO, UPLOAD = "Demo data (Olist, Brazil)", "Upload my own CSV"
+DEMO, UPLOAD = "Demo data (Olist, Brazil)", "Upload my own file"
 DIM_LABELS = {"region": "Region", "seller_id": "Seller", "category": "Category"}
 
 st.set_page_config(page_title="Delivery Performance Analyzer", page_icon="📦", layout="wide")
@@ -51,14 +51,21 @@ def load_demo() -> loader.LoadResult:
     return loader.load(raw, loader.suggest_mapping(list(raw.columns)))
 
 
+@st.cache_data(show_spinner="Reading workbook…")
+def read_sheets(data: bytes) -> dict[str, pd.DataFrame]:
+    return loader.read_workbook(data)
+
+
 @st.cache_data(show_spinner="Reading file…")
-def read_upload(data: bytes) -> pd.DataFrame:
-    return loader.read_csv(data)
+def read_upload(data: bytes, sheet: str | None = None) -> pd.DataFrame:
+    if sheet is None:
+        return loader.read_csv(data)
+    return loader.sheet_table(read_sheets(data), sheet)
 
 
 @st.cache_data(show_spinner="Cleaning and checking your data…")
-def load_upload(data: bytes, mapping_items: tuple) -> loader.LoadResult:
-    return loader.load(read_upload(data), dict(mapping_items))
+def load_upload(data: bytes, sheet: str | None, mapping_items: tuple) -> loader.LoadResult:
+    return loader.load(read_upload(data, sheet), dict(mapping_items))
 
 
 @st.cache_data
@@ -132,9 +139,11 @@ with st.sidebar:
     st.header("📦 Your data")
     source = st.radio("Data source", [DEMO, UPLOAD], label_visibility="collapsed")
     uploaded = None
+    sheet: str | None = None
     if source == UPLOAD:
-        uploaded = st.file_uploader("Order export (CSV)", type=["csv", "txt"])
-        st.caption("Comma, semicolon or tab separated. English or Turkish headers and date formats are fine.")
+        uploaded = st.file_uploader("Order export (CSV or Excel)", type=["csv", "txt", "xlsx", "xlsm"])
+        st.caption("CSV (comma, semicolon or tab) or Excel .xlsx. "
+                   "English or Turkish headers and date formats are fine.")
     st.download_button("Download empty template", TEMPLATE_PATH.read_bytes(),
                        file_name="delivery_template.csv", mime="text/csv", width="stretch")
     with st.expander("Which columns do I need?"):
@@ -160,7 +169,7 @@ try:
         result = load_demo()
         st.info(
             "You are looking at **demo data**: about 100k real orders from Olist, a Brazilian marketplace "
-            "(2016-2018). Choose **Upload my own CSV** in the sidebar to analyze your own orders.",
+            "(2016-2018). Choose **Upload my own file** in the sidebar to analyze your own orders.",
             icon="💡",
         )
     else:
@@ -175,11 +184,23 @@ try:
                         "Your file stays in this session and is not stored.")
             st.stop()
         data = uploaded.getvalue()
-        raw = read_upload(data)
+        if loader.is_excel(data):
+            sheets = read_sheets(data)
+            names = list(sheets)
+            sheet = loader.best_sheet(sheets)
+            if len(names) > 1:
+                sheet = st.sidebar.selectbox("Sheet", names, index=names.index(sheet),
+                                             help="The sheet that looks most like an order list is chosen for you.")
+        raw = read_upload(data, sheet)
         with st.expander("Column matching: check that each field points to the right column", expanded=True):
             st.dataframe(raw.head(5), hide_index=True, width="stretch")
-            mapping = mapping_form(list(raw.columns), key=str(hash(data)))
-        result = load_upload(data, tuple(sorted(mapping.items(), key=lambda kv: kv[0])))
+            mapping = mapping_form(list(raw.columns), key=f"{hash(data)}-{sheet}")
+        if sheet is not None and all(mapping.get(c) is None for c in schema.REQUIRED):
+            st.warning(f"Sheet **{sheet}** does not look like an order list: none of its columns matched "
+                       "the required fields. Pick another sheet in the sidebar, or match the columns above.",
+                       icon="📄")
+            st.stop()
+        result = load_upload(data, sheet, tuple(sorted(mapping.items(), key=lambda kv: kv[0])))
 except loader.LoaderError as e:
     st.error(str(e), icon="⚠️")
     st.stop()
@@ -320,6 +341,8 @@ if dims:
 
 st.subheader("Export")
 source_label = "Demo data: Olist (Brazil)" if source == DEMO else (uploaded.name if uploaded else "Uploaded file")
+if source == UPLOAD and sheet is not None and len(read_sheets(data)) > 1:
+    source_label += f" ({sheet})"
 filter_parts = []
 if (start, end) != (dmin, dmax):
     filter_parts.append(f"order dates {start:%d %b %Y} to {end:%d %b %Y}")

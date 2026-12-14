@@ -26,5 +26,5 @@ def test_region_filter_and_upload_mode():
     at = AppTest.from_file(APP, default_timeout=180).run()
     at.sidebar.multiselect[0].set_value(["SP"]).run()
     assert not at.exception and at.metric[0].value == "40,494"
-    at.sidebar.radio[0].set_value("Upload my own CSV").run()
+    at.sidebar.radio[0].set_value("Upload my own file").run()
     assert not at.exception

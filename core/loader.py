@@ -1,4 +1,4 @@
-"""Reading, column mapping, type conversion and cleaning of uploaded order files.
+"""Reading (CSV or Excel), column mapping, type conversion and cleaning of uploaded order files.
 
 The goal is that a real export, from any shop system and in English or
 Turkish formatting, loads without the user having to fix the file first:
@@ -95,20 +95,30 @@ def detect_delimiter(text: str) -> str:
         return max(DELIMITERS, key=first.count) if first else ","
 
 
-def read_csv(source: bytes | str | io.IOBase) -> pd.DataFrame:
-    """Read an uploaded CSV with every column as text (types are set after mapping).
-
-    Accepts raw bytes, a path, or a file-like object (e.g. Streamlit's UploadedFile).
-    """
-    if isinstance(source, (str,)):
+def _to_bytes(source: bytes | str | io.IOBase) -> bytes:
+    """Raw bytes from a path, bytes, or a file-like object (e.g. Streamlit's UploadedFile)."""
+    if isinstance(source, str):
         with open(source, "rb") as f:
-            raw = f.read()
-    elif isinstance(source, bytes):
-        raw = source
-    else:
-        raw = source.read()
-        if isinstance(raw, str):
-            raw = raw.encode("utf-8")
+            return f.read()
+    if isinstance(source, bytes):
+        return source
+    raw = source.read()
+    return raw.encode("utf-8") if isinstance(raw, str) else raw
+
+
+def _tidy(df: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """Strip headers, drop unnamed and fully empty columns/rows, and check something is left."""
+    df.columns = [str(c).strip() for c in df.columns]
+    df = df.loc[:, [c for c in df.columns if c and not c.startswith("Unnamed:")]]
+    df = df.loc[~(df.apply(lambda col: col.str.strip()) == "").all(axis=1)] if not df.empty else df
+    if df.empty or df.shape[1] < 2:
+        raise LoaderError(f"The file has no data rows or only one column. Is it {kind}?")
+    return df.reset_index(drop=True)
+
+
+def read_csv(source: bytes | str | io.IOBase) -> pd.DataFrame:
+    """Read an uploaded CSV with every column as text (types are set after mapping)."""
+    raw = _to_bytes(source)
     if not raw.strip():
         raise LoaderError("The file is empty.")
     text, _ = decode_bytes(raw)
@@ -118,11 +128,71 @@ def read_csv(source: bytes | str | io.IOBase) -> pd.DataFrame:
                          skipinitialspace=True)
     except (pd.errors.ParserError, ValueError) as e:
         raise LoaderError(f"The file could not be read as CSV ({e}).") from e
-    df.columns = [str(c).strip() for c in df.columns]
-    df = df.loc[:, [c for c in df.columns if c and not c.startswith("Unnamed:")]]
-    if df.empty or df.shape[1] < 2:
-        raise LoaderError("The file has no data rows or only one column. Is it a CSV export?")
-    return df
+    return _tidy(df, "a CSV export")
+
+
+# --- Excel -----------------------------------------------------------------------
+
+_XLSX_MAGIC = b"PK\x03\x04"          # .xlsx / .xlsm are zip archives
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0"     # old .xls, or a password-protected workbook
+
+
+def is_excel(raw: bytes) -> bool:
+    """True when the bytes look like an Excel workbook (new or old format)."""
+    return raw[:4] in (_XLSX_MAGIC, _OLE_MAGIC)
+
+
+def read_workbook(source: bytes | str | io.IOBase) -> dict[str, pd.DataFrame]:
+    """All sheets of an .xlsx workbook, every cell as text.
+
+    Real Excel dates become 'YYYY-MM-DD HH:MM:SS' text, which parse_dates reads like any ISO date.
+    """
+    raw = _to_bytes(source)
+    if raw[:4] == _OLE_MAGIC:
+        raise LoaderError("This looks like an old .xls file or a password-protected workbook. "
+                          "Open it in Excel, save it as .xlsx (without a password) or CSV, and upload it again.")
+    try:
+        sheets = pd.read_excel(io.BytesIO(raw), sheet_name=None, dtype=str, keep_default_na=False,
+                               engine="openpyxl")
+    except Exception as e:  # zip/xml errors from a damaged or non-Excel file
+        raise LoaderError(f"The file could not be read as an Excel workbook ({e}).") from e
+    if not sheets:
+        raise LoaderError("The workbook has no sheets.")
+    return {str(name): df.astype(str) for name, df in sheets.items()}
+
+
+def _sheet_score(df: pd.DataFrame) -> tuple[int, int]:
+    """How much a sheet looks like an order table: required fields matched, then rows."""
+    if df.shape[1] < 2:
+        return (-1, 0)
+    mapping = suggest_mapping([str(c).strip() for c in df.columns])
+    return (sum(mapping[c] is not None for c in schema.REQUIRED), len(df))
+
+
+def best_sheet(sheets: dict[str, pd.DataFrame]) -> str:
+    """The sheet that looks most like an order table (ties: the first one)."""
+    return max(sheets, key=lambda name: _sheet_score(sheets[name]))
+
+
+def sheet_table(sheets: dict[str, pd.DataFrame], name: str) -> pd.DataFrame:
+    """One sheet, tidied like a CSV (headers stripped, empty rows and columns dropped)."""
+    if name not in sheets:
+        raise LoaderError(f"Sheet '{name}' was not found in the workbook.")
+    return _tidy(sheets[name].copy(), f"the right sheet ('{name}')")
+
+
+def read_excel(source: bytes | str | io.IOBase, sheet: str | None = None) -> pd.DataFrame:
+    """Read one sheet of an .xlsx workbook; without a name, the most order-like sheet."""
+    sheets = read_workbook(source)
+    return sheet_table(sheets, sheet if sheet is not None else best_sheet(sheets))
+
+
+def read_table(source: bytes | str | io.IOBase, sheet: str | None = None) -> pd.DataFrame:
+    """Read a CSV or an Excel workbook, decided by the file's content, not its name."""
+    raw = _to_bytes(source)
+    if not raw.strip():
+        raise LoaderError("The file is empty.")
+    return read_excel(raw, sheet) if is_excel(raw) else read_csv(raw)
 
 
 # --- column mapping ----------------------------------------------------------
@@ -390,5 +460,5 @@ def load(raw: pd.DataFrame, mapping: dict[str, str | None]) -> LoadResult:
 def load_file(source: bytes | str | io.IOBase,
               mapping: dict[str, str | None] | None = None) -> LoadResult:
     """Convenience: read + (auto-)map + load in one call."""
-    raw = read_csv(source)
+    raw = read_table(source)
     return load(raw, mapping or suggest_mapping(list(raw.columns)))

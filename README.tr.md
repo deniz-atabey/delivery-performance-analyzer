@@ -2,7 +2,7 @@
 
 [English](README.md) · **Türkçe**
 
-**Sipariş dosyanızı yükleyin; bir dakikadan kısa sürede zamanında teslim panosu, sade cümlelerle bulgular ve PDF rapor alın.**
+**Sipariş dosyanızı (CSV ya da Excel) yükleyin; bir dakikadan kısa sürede zamanında teslim panosu, sade cümlelerle bulgular ve PDF rapor alın.**
 
 **Canlı uygulama:** [delivery-performance-analyzer.streamlit.app](https://delivery-performance-analyzer.streamlit.app/) · **Örnek rapor:** [docs/sample_report_olist.pdf](docs/sample_report_olist.pdf)
 
@@ -14,7 +14,7 @@
 
 ## Ne yapar
 
-1. **Gerçek hayattaki dağınık dosyaları okur.** Virgül, noktalı virgül ya da tab ayracını; UTF-8 ya da Windows-Türkçe kodlamayı kendisi bulur. `2024-03-15`, `15.03.2024 14:30`, `03/15/2024`, `12 Temmuz 2024` gibi tarihleri ve Excel seri sayılarını okur; `4,5` gibi virgüllü ondalıkları kabul eder.
+1. **Gerçek hayattaki dağınık dosyaları okur.** CSV ya da Excel (.xlsx) dosyası alır; Excel'de siparişlerin olduğu sayfayı kendisi seçer. CSV'de virgül, noktalı virgül ya da tab ayracını; UTF-8 ya da Windows-Türkçe kodlamayı kendisi bulur. `2024-03-15`, `15.03.2024 14:30`, `03/15/2024`, `12 Temmuz 2024` gibi tarihleri ve Excel seri sayılarını okur; `4,5` gibi virgüllü ondalıkları kabul eder.
 2. **Sütunlarınızı otomatik eşleştirir.** `Sipariş Tarihi`, `Tahmini Teslim Tarihi`, `Kargo Firması` gibi Türkçe, İngilizce ve Olist başlıklarını tanır; her eşleşmeyi düzeltebilirsiniz.
 3. **Temizler ve açıklar.** Teslim edilmemiş siparişler, tekrar eden satırlar ve mantıksız tarihler analiz dışında bırakılır; her biri nedeniyle birlikte sayılır.
 4. **Hikâyeyi yazar.** Sayılarla desteklenmiş bulgular ve önerilen bir aksiyon üretir; yalnızca verinizin gerçekten desteklediği bulguları gösterir.
@@ -40,10 +40,10 @@ Her satır bir sipariş. Yalnızca ilk dört sütun zorunludur; her opsiyonel s�
 | `category` | hayır | Ürün kategorisi | Kategori kırılımı |
 | `seller_id` | hayır | Satıcı, depo ya da kargo firması | Satıcı/kargo kırılımı |
 
-Sütunlarınızın bu adları taşıması gerekmez: uygulama her alan için bir eşleşme önerir. Dosyayı elle hazırlıyorsanız [boş şablondan](data/sample/template.csv) başlayabilirsiniz. Dosya yalnızca oturumunuz süresince bellekte işlenir, saklanmaz.
+Sütunlarınızın bu adları taşıması gerekmez: uygulama her alan için bir eşleşme önerir. Excel dosyaları olduğu gibi yüklenebilir: gerçek Excel tarih hücreleri doğrudan okunur, sayfayı yan menüden değiştirebilirsiniz. Dosyayı elle hazırlıyorsanız [boş şablondan](data/sample/template.csv) başlayabilirsiniz. Dosya yalnızca oturumunuz süresince bellekte işlenir, saklanmaz.
 
-![Türkçe biçimli bir dosyada sütun eşleştirme](docs/upload_column_matching.png)
-<sub>Türkçe biçimli bir dosyada sütun eşleştirme (sentetik test dosyası).</sub>
+![Türkçe bir Excel dosyasında sütun eşleştirme](docs/upload_column_matching.png)
+<sub>İki sayfalı Türkçe bir Excel dosyasında sütun eşleştirme (sentetik test dosyası).</sub>
 
 ## Vaka çalışması: Olist verisi ne gösteriyor
 
@@ -82,14 +82,14 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Testler ve notebook'lar için `pip install -r requirements-dev.txt`, ardından `pytest` çalıştırın (77 test). Demo dosyasını yeniden üretmek için Olist CSV'lerini `data/raw/` klasörüne indirip `notebooks/01_prepare_olist.ipynb` dosyasını çalıştırın.
+Testler ve notebook'lar için `pip install -r requirements-dev.txt`, ardından `pytest` çalıştırın (83 test). Demo dosyasını yeniden üretmek için Olist CSV'lerini `data/raw/` klasörüne indirip `notebooks/01_prepare_olist.ipynb` dosyasını çalıştırın.
 
 ## Proje yapısı
 
 ```
 app.py                 Streamlit uygulaması
 core/schema.py         standart sütunlar + İngilizce/Türkçe başlık eşleşmeleri
-core/loader.py         okuma, sütun eşleştirme, tarih ayrıştırma, temizlik
+core/loader.py         CSV/Excel okuma, sütun eşleştirme, tarih ayrıştırma, temizlik
 core/metrics.py        tüm hesaplamalar (saf fonksiyonlar)
 core/insights.py       sade cümleli bulgular (uygulama ve PDF ortak)
 core/charts.py         Plotly grafikleri
@@ -100,7 +100,7 @@ tests/                 pytest testleri (metrikler, okuma, rapor, uygulama duman 
 
 ## Kullanılan teknolojiler
 
-Python 3.11 · pandas · Streamlit · Plotly · matplotlib · fpdf2 · pytest
+Python 3.11 · pandas · Streamlit · Plotly · matplotlib · fpdf2 · openpyxl · pytest
 
 ## Veri ve lisans
 

@@ -236,3 +236,75 @@ def test_load_empty_optional_column_is_hidden_with_warning():
 def test_load_result_date_range():
     res = L.load_file(csv_bytes(FOUR_COLS))
     assert res.date_range == (pd.Timestamp("2024-01-01 10:00"), pd.Timestamp("2024-01-07 10:00"))
+
+
+# --- Excel -------------------------------------------------------------------
+
+def xlsx_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
+    import io
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        for name, df in sheets.items():
+            df.to_excel(w, sheet_name=name, index=False)
+    return buf.getvalue()
+
+
+def turkish_orders() -> pd.DataFrame:
+    """A Turkish shop export: real Excel date cells, a text date column, comma-free numbers, gaps."""
+    import datetime as dt
+    return pd.DataFrame({
+        "Sipariş No": [1001, 1002, 1003, 1004],
+        "Sipariş Tarihi": [dt.datetime(2024, 3, 1, 14, 30), dt.datetime(2024, 3, 2),
+                           dt.datetime(2024, 3, 3), dt.datetime(2024, 3, 4)],
+        "Tahmini Teslim Tarihi": [dt.datetime(2024, 3, 5)] * 4,
+        "Teslim Tarihi": ["04.03.2024", "07.03.2024", None, "05.03.2024"],
+        "Şehir": ["İstanbul", "İzmir", "Muğla", "Ağrı"],
+        "Puan": [5, 2.5, None, 4],
+    })
+
+
+def test_excel_is_detected_by_content_not_name():
+    raw = xlsx_bytes({"Siparişler": turkish_orders()})
+    assert L.is_excel(raw) and not L.is_excel(b"a,b\n1,2")
+    df = L.read_table(raw)
+    assert list(df.columns)[:2] == ["Sipariş No", "Sipariş Tarihi"]
+    assert df["Sipariş No"].tolist() == ["1001", "1002", "1003", "1004"]
+
+
+def test_excel_turkish_export_loads_end_to_end():
+    res = L.load_file(xlsx_bytes({"Siparişler": turkish_orders()}))
+    assert res.total_rows == 4 and res.kept_rows == 3  # one not delivered yet
+    d = res.data.set_index("order_id")
+    assert d.loc["1001", "order_date"] == pd.Timestamp("2024-03-01 14:30")
+    assert d.loc["1002", "delivered_date"] == pd.Timestamp("2024-03-07")
+    assert d.loc["1002", "review_score"] == 2.5
+    assert d.loc["1004", "region"] == "Ağrı"
+    assert m.on_time_rate(m.add_delivery_columns(res.data)) == pytest.approx(2 / 3)
+
+
+def test_excel_picks_the_order_sheet_and_allows_choosing():
+    notes = pd.DataFrame({"Not": ["Mart raporu"], "Hazırlayan": ["Deniz"]})
+    sheets = L.read_workbook(xlsx_bytes({"Özet": notes, "Siparişler": turkish_orders()}))
+    assert list(sheets) == ["Özet", "Siparişler"]
+    assert L.best_sheet(sheets) == "Siparişler"
+    assert list(L.sheet_table(sheets, "Özet").columns) == ["Not", "Hazırlayan"]
+    with pytest.raises(L.LoaderError, match="not found"):
+        L.sheet_table(sheets, "Yok")
+
+
+def test_excel_drops_blank_rows_and_columns():
+    df = turkish_orders()
+    df.loc[10] = [None] * df.shape[1]  # a blank line in the middle of the sheet
+    df["Unnamed: 9"] = None
+    out = L.read_excel(xlsx_bytes({"S": df}))
+    assert len(out) == 4 and "Unnamed: 9" not in out.columns
+
+
+def test_old_xls_or_password_protected_gets_a_clear_message():
+    with pytest.raises(L.LoaderError, match="save it as .xlsx"):
+        L.read_table(b"\xd0\xcf\x11\xe0" + b"\x00" * 100)
+
+
+def test_damaged_xlsx_gets_a_clear_message():
+    with pytest.raises(L.LoaderError, match="Excel workbook"):
+        L.read_table(b"PK\x03\x04 not really a zip")
