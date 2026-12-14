@@ -70,7 +70,7 @@ The demo uses about 96,000 delivered orders from [Olist](https://www.kaggle.com/
 ## Run it locally
 
 ```bash
-git clone https://github.com/CoreLogicLabs/delivery-performance-analyzer.git
+git clone https://github.com/deniz-atabey/delivery-performance-analyzer.git
 cd delivery-performance-analyzer
 python -m venv .venv
 .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
