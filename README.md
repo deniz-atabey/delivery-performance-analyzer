@@ -1,5 +1,7 @@
 # Delivery Performance Analyzer
 
+**English** · [Türkçe](README.tr.md)
+
 **Upload an order export, and get an on-time delivery dashboard, plain-English findings and a PDF report in under a minute.**
 
 **Live app:** [delivery-performance-analyzer.streamlit.app](https://delivery-performance-analyzer.streamlit.app/) · **Sample report:** [docs/sample_report_olist.pdf](docs/sample_report_olist.pdf)
